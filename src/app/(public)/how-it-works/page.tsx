@@ -1,5 +1,17 @@
-import { ComingSoon } from "@/components/shared/ComingSoon";
+import type { Metadata } from "next";
+import { PageBanner } from "@/components/marketing/page-banner";
+import { HowItWorksSection } from "@/components/marketing/sections/how-it-works-section";
+
+export const metadata: Metadata = {
+  title: "How It Works",
+  description: "From your first enquiry to handover — how BrickBasket takes a project from idea to completion.",
+};
 
 export default function HowItWorksPage() {
-  return <ComingSoon title="How It Works" description="Discover the step-by-step journey of building your dream home with Brick Basket." backHref="/" backLabel="Back to Home" />;
+  return (
+    <>
+      <PageBanner pageKey="howItWorks" />
+      <HowItWorksSection />
+    </>
+  );
 }

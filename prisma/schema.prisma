@@ -9,298 +9,1076 @@ datasource db {
 }
 
 // ============================================
-// User
+// Atomic Reference Sequences
+// ============================================
+
+model SequenceCounter {
+  key   String @id
+  value Int    @default(0)
+}
+
+// ============================================
+// Auth & Core Users / Customers / Projects
 // ============================================
 
 model User {
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  emailVerified DateTime?
-  image         String?
-  phone         String?
-  passwordHash  String?
-  role          String    @default("customer") // customer | engineer | admin | contractor
-  avatar        String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  // Relations
-  customerProjects     Project[]            @relation("CustomerProjects")
-  assignedProjects     Project[]            @relation("ProjectStaff")
-  progressUpdates      ProgressUpdate[]
-  notifications        Notification[]
-  assignedLeads        Lead[]               @relation("AssignedLeads")
-  markedPayments       PaymentMilestone[]   @relation("MarkedPayments")
-  recordedTransactions PaymentTransaction[] @relation("RecordedTransactions")
-  uploadedMedia        Media[]
-  auditLogs            AuditLog[]
-
-  accounts Account[]
-  sessions Session[]
-}
-
-model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
-
-  @@unique([identifier, token])
-}
-
-model Account {
-  id                String  @id @default(cuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String? @db.Text
-  session_state     String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerAccountId])
-}
-
-model Session {
   id           String   @id @default(cuid())
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String?
+  roles        String[] @default(["customer"]) // admin|customer|project_manager|site_engineer|purchaser|store_personnel|finance|approver
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  customerProfile     Customer?
+  assignedLeads       Lead[]                    @relation("LeadAssignee")
+  leadActivities      LeadActivity[]
+  progressLogChanges  ProjectProgressLogEntry[]
+  contractAuditLogs   ContractAuditEntry[]
+  uploadedDocuments   Document[]
+  documentVersions    DocumentVersion[]
+  vendorAssessments   VendorAssessment[]
+  vendorDocuments     VendorDocument[]
+  purchaseRequisitions PurchaseRequisition[]
+  requisitionAudits   RequisitionAuditEntry[]
+  preparedRFQs        RFQ[]
+  preparedPOs         PurchaseOrder[]
+  poApprovals         PurchaseOrderApproval[]
+  poAuditLogs         PurchaseOrderAuditEntry[]
+  receivedGRNs        GRN[]
+  wastageEntries      WastageEntry[]
+  storeRequisitions   StoreRequisition[]
+  scheduleProgress    ScheduleProgressEntry[]
+  preparedDPRs        DPR[]
+  siteUpdates         SiteUpdate[]
+
+  @@index([email])
 }
 
-// ============================================
-// Project
-// ============================================
+model Customer {
+  id             String   @id @default(cuid())
+  name           String
+  email          String
+  phone          String
+  alternatePhone String?
+  address        String?
+  notes          String?  @db.Text
+  leadId         String?
+  userId         String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  lead        Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  projects    Project[]
+  contracts   Contract[]
+  mrcs        MRC[]
+  payments    Payment[]
+  gstrRecords GSTRRecord[]
+
+  @@index([email])
+  @@index([leadId])
+}
 
 model Project {
-  id                   String    @id @default(cuid())
-  name                 String
-  siteAddress          String
-  city                 String
-  plotSize             String
-  builtUpArea          String
-  startDate            DateTime?
-  expectedCompletion   DateTime?
-  currentStage         String    @default("planning") // planning|foundation|columns|walls|slab|plumbing|electrical|finishing|handover
-  status               String    @default("not_started") // not_started|in_progress|on_hold|completed|cancelled
-  completionPercentage Int       @default(0)
-  totalValue           Float     @default(0)
-  amountPaid           Float     @default(0)
-  planName             String?
-  clientName           String?
-  mobileNumber         String?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  id                 String   @id @default(cuid())
+  name               String
+  location           String
+  customerId         String?
+  progressPercentage Float    @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  // Relations
-  customerId String
-  customer   User   @relation("CustomerProjects", fields: [customerId], references: [id])
-  staff      User[] @relation("ProjectStaff")
-
-  milestones          ProjectMilestone[]
-  progressUpdates     ProgressUpdate[]
+  customer            Customer?                 @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  progressLogs        ProjectProgressLogEntry[]
+  contracts           Contract[]
   documents           Document[]
-  paymentTransactions PaymentTransaction[]
-  payments            PaymentMilestone[]
-  media               Media[]
+  vendorPastWork      VendorPastWorkEntry[]
+  aceItems            ACEItem[]
+  purchaseRequisitions PurchaseRequisition[]
+  rfqs                RFQ[]
+  purchaseOrders      PurchaseOrder[]
+  grns                GRN[]
+  stockEntries        StockEntry[]
+  wastageEntries      WastageEntry[]
+  mrcs                MRC[]
+  storeRequisitions   StoreRequisition[]
+  scheduleActivities  ScheduleActivity[]
+  dprs                DPR[]
+  siteUpdates         SiteUpdate[]
+  costEntries         CostEntry[]
+  invoices            Invoice[]
+  payments            Payment[]
+  bankTransactions    BankTransaction[]
+  taxRecords          TaxRecord[]
+  fixedAssets         FixedAsset[]
+  gstrRecords         GSTRRecord[]
+
+  @@index([customerId])
+}
+
+model ProjectProgressLogEntry {
+  id                 String   @id @default(cuid())
+  projectId          String
+  previousPercentage Float?
+  newPercentage      Float
+  source             String   @default("manual") // manual | schedule_computed
+  reason             String?
+  changedBy          String
+  changedByName      String
+  changedAt          DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actor   User    @relation(fields: [changedBy], references: [id])
+
+  @@index([projectId, changedAt])
 }
 
 // ============================================
-// Project Milestone (one per construction stage)
-// ============================================
-
-model ProjectMilestone {
-  id            String    @id @default(cuid())
-  stage         String // planning|foundation|columns|walls|slab|plumbing|electrical|finishing|handover
-  title         String
-  status        String    @default("upcoming") // completed|in_progress|upcoming
-  startDate     DateTime?
-  completedDate DateTime?
-  description   String
-  photoCount    Int       @default(0)
-  notes         String?
-  createdAt     DateTime  @default(now())
-
-  projectId String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-}
-
-// ============================================
-// Progress Update
-// ============================================
-
-model ProgressUpdate {
-  id                   String   @id @default(cuid())
-  title                String
-  description          String
-  stage                String
-  completionPercentage Int      @default(0)
-  date                 String
-  time                 String
-  createdAt            DateTime @default(now())
-
-  projectId    String
-  project      Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  uploadedById String
-  uploadedBy   User    @relation(fields: [uploadedById], references: [id])
-  media        Media[]
-}
-
-// ============================================
-// Media
-// ============================================
-
-model Media {
-  id        String   @id @default(cuid())
-  url       String
-  fileType  String
-  size      Int? // bytes
-  createdAt DateTime @default(now())
-
-  projectId String?
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
-  progressUpdateId String?
-  progressUpdate   ProgressUpdate? @relation(fields: [progressUpdateId], references: [id], onDelete: SetNull)
-
-  uploadedById String
-  uploadedBy   User   @relation(fields: [uploadedById], references: [id])
-}
-
-// ============================================
-// Document
-// ============================================
-
-model Document {
-  id         String   @id @default(cuid())
-  name       String
-  category   String // agreement|plan|receipt|certificate|government|other
-  fileType   String // pdf|doc|img|dwg|xls
-  fileSize   String
-  uploadDate String
-  uploadedBy String
-  url        String
-  isVisible  Boolean  @default(true)
-  createdAt  DateTime @default(now())
-
-  projectId String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-}
-
-// ============================================
-// Payment Transactions
-// ============================================
-
-model PaymentTransaction {
-  id             String   @id @default(cuid())
-  amount         Float
-  method         String // upi|card|bank_transfer|cash|check
-  transactionId  String?
-  idempotencyKey String?  @unique
-  notes          String?
-  date           DateTime @default(now())
-
-  projectId String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
-
-  recordedById String?
-  recordedBy   User?   @relation("RecordedTransactions", fields: [recordedById], references: [id])
-}
-
-// ============================================
-// Payment Milestone
-// ============================================
-
-model PaymentMilestone {
-  id          String   @id @default(cuid())
-  name        String
-  amount      Float
-  paidAmount  Float    @default(0)
-  dueDate     String
-  paidDate    String?
-  status      String   @default("pending") // paid|partial|pending|overdue
-  receiptUrl  String?
-  description String
-  createdAt   DateTime @default(now())
-
-  projectId      String
-  project        Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  markedPaidById String?
-  markedPaidBy   User?   @relation("MarkedPayments", fields: [markedPaidById], references: [id])
-}
-
-// ============================================
-// Lead / Enquiry
+// Leads CRM
 // ============================================
 
 model Lead {
-  id               String    @id @default(cuid())
-  name             String
-  email            String
-  phone            String
-  city             String
-  plotSize         String?
-  builtUpArea      String?
-  budgetRange      String?
-  homeType         String? // independent_house|duplex|villa|row_house|farmhouse|commercial
-  servicesNeeded   String    @default("[]") // JSON array
-  timeline         String?
-  preferredContact String    @default("phone") // phone|email|whatsapp
-  notes            String?
-  status           String    @default("new") // new|contacted|qualified|converted|rejected
-  createdAt        DateTime  @default(now())
-  lastContactedAt  DateTime?
+  id           String   @id @default(cuid())
+  name         String
+  email        String
+  phone        String
+  source       String   // website | social_media | call_whatsapp | personal_reference
+  subject      String
+  message      String   @db.Text
+  city         String   @default("")
+  receivedDate String   // YYYY-MM-DD
+  status       String   @default("new") // new | contacted | qualified | converted | lost
+  assignedTo   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  assignedToId String?
-  assignedTo   User?   @relation("AssignedLeads", fields: [assignedToId], references: [id])
+  assignee   User?          @relation("LeadAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  activities LeadActivity[]
+  customers  Customer[]
+  contracts  Contract[]
+
+  @@index([status])
+  @@index([assignedTo])
+  @@index([createdAt])
 }
 
-// ============================================
-// Notification
-// ============================================
-
-model Notification {
-  id        String   @id @default(cuid())
-  title     String
-  message   String
-  type      String   @default("info") // info|success|warning|error
-  read      Boolean  @default(false)
-  link      String?
-  createdAt DateTime @default(now())
-
-  userId String
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-// ============================================
-// Audit Log
-// ============================================
-
-model AuditLog {
+model LeadActivity {
   id         String   @id @default(cuid())
-  action     String
-  entityType String
-  entityId   String
-  userId     String
-  details    String?  @db.Text // JSON string
+  leadId     String
+  type       String   // note | status_change
+  message    String   @db.Text
+  authorId   String
+  authorName String
   createdAt  DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id])
+  lead   Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id])
+
+  @@index([leadId, createdAt])
 }
 
-model PendingSignup {
-  email        String   @id
-  name         String
-  phone        String
-  passwordHash String
-  otp          String
-  expiresAt    DateTime
+// ============================================
+// Contract Management & Documents
+// ============================================
+
+model Contract {
+  id                    String    @id @default(cuid())
+  contractNumber        String    @unique
+  title                 String
+  customerId            String
+  leadId                String?
+  projectId             String?
+  city                  String
+  state                 String
+  contractCategory      String    // ihb | large_construction | special_services
+  servicesDescription   String?   @db.Text
+  packageCriteria       String?
+  attachmentFileName    String?
+  attachmentFileType    String?
+  attachmentFileSizeBytes Int?
+  attachmentStorageKey  String?
+  contractDate          String    // YYYY-MM-DD
+  status                String    @default("draft") // draft | sent_for_acceptance | accepted | declined
+  notes                 String?   @db.Text
+  sentAt                DateTime?
+  respondedAt           DateTime?
+  declineReason         String?   @db.Text
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  customer    Customer             @relation(fields: [customerId], references: [id])
+  lead        Lead?                @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  project     Project?             @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  lineItems   ContractLineItem[]
+  auditLogs   ContractAuditEntry[]
+  documents   Document[]
+  payments    Payment[]
+  gstrRecords GSTRRecord[]
+
+  @@index([customerId, status])
+  @@index([projectId])
+}
+
+model ContractLineItem {
+  id          String @id @default(cuid())
+  contractId  String
+  category    String // civil | electrical | plumbing_sanitary | mechanical | finishing | labour | design_consultancy | other
+  description String
+  uom         String
+  quantity    Float
+  rate        Float
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId])
+}
+
+model ContractAuditEntry {
+  id         String   @id @default(cuid())
+  contractId String
+  action     String   // created | updated | sent_for_acceptance | withdrawn | accepted | declined
+  message    String   @db.Text
+  actorId    String
+  actorName  String
+  createdAt  DateTime @default(now())
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  actor    User     @relation(fields: [actorId], references: [id])
+
+  @@index([contractId, createdAt])
+}
+
+model Document {
+  id                String   @id @default(cuid())
+  title             String
+  category          String   // finalized_drawing | layout_2d | layout_3d | material_test_certificate | warranty_tax_invoice | warranted_goods_certificate
+  contractId        String
+  projectId         String?
+  fileName          String
+  fileType          String
+  fileSizeBytes     Int
+  storageKey        String?
+  version           Int      @default(1)
+  uploadedBy        String
+  uploadedByName    String
+  uploadedAt        DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  visibleToCustomer Boolean  @default(true)
+  warrantyItem      String?
+  warrantyExpiresAt String?
+
+  contract Contract          @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  project  Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  uploader User              @relation(fields: [uploadedBy], references: [id])
+  versions DocumentVersion[]
+
+  @@index([contractId])
+  @@index([projectId, visibleToCustomer])
+}
+
+model DocumentVersion {
+  id             String   @id @default(cuid())
+  documentId     String
+  version        Int
+  fileName       String
+  fileType       String
+  fileSizeBytes  Int
+  storageKey     String?
+  uploadedBy     String
+  uploadedByName String
+  uploadedAt     DateTime @default(now())
+  note           String?
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  uploader User     @relation(fields: [uploadedBy], references: [id])
+
+  @@unique([documentId, version])
+}
+
+// ============================================
+// Vendor Management
+// ============================================
+
+model Vendor {
+  id                       String   @id @default(cuid())
+  vendorCode               String   @unique
+  tradeName                String
+  gstCategory              String   // registered | non_registered
+  gstin                    String?
+  panNumber                String?
+  address                  String   @db.Text
+  msmeUdyamNumber          String?
+  contactPerson            String
+  contactPersonDesignation String
+  email                    String
+  contactNumber            String
+  nature                   String   // supply | service | service_and_supply
+  codeSeriesCategory       String   // service_and_supply | service | supply | specialised_work | machinery_hiring | design_detailing_consultancy
+  turnover                 Float    @default(0)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  assessments    VendorAssessment[]
+  documents      VendorDocument[]
+  pastWork       VendorPastWorkEntry[]
+  rfqQuotes      RFQVendorQuote[]
+  selectedLines  RFQLine[]
+  purchaseOrders PurchaseOrder[]
+  grns           GRN[]
+  payments       Payment[]
+  fixedAssets    FixedAsset[]
+  gstrRecords    GSTRRecord[]
+
+  @@index([vendorCode])
+  @@index([codeSeriesCategory])
+}
+
+model VendorAssessment {
+  id                        String   @id @default(cuid())
+  vendorId                  String
+  quality                   Float
+  timelineAdherence         Float
+  futureBusinessProbability Float
+  presentCapacity           Float
+  notes                     String?  @db.Text
+  assessedBy                String
+  assessedByName            String
+  assessedAt                DateTime @default(now())
+
+  vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  assessor User   @relation(fields: [assessedBy], references: [id])
+
+  @@index([vendorId, assessedAt])
+}
+
+model VendorDocument {
+  id             String   @id @default(cuid())
+  vendorId       String
+  documentType   String   // pan_card | gstin_certificate | msme_udyam_certificate | other
+  label          String?
+  fileName       String
+  fileType       String
+  fileSizeBytes  Int
+  storageKey     String?
+  uploadedBy     String
+  uploadedByName String
+  uploadedAt     DateTime @default(now())
+
+  vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  uploader User   @relation(fields: [uploadedBy], references: [id])
+
+  @@index([vendorId])
+}
+
+model VendorPastWorkEntry {
+  id          String   @id @default(cuid())
+  vendorId    String
+  projectId   String?
+  description String
+  value       Float
+  status      String   // completed | in_progress
+  completedAt String?
+  createdAt   DateTime @default(now())
+
+  vendor  Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([vendorId])
+}
+
+// ============================================
+// Supply Chain: ACE → Requisition → RFQ → PO
+// ============================================
+
+model ACEItem {
+  id              String   @id @default(cuid())
+  projectId       String
+  category        String
+  itemDescription String
+  uom             String
+  rate            Float
+  notes           String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project      Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requirements MaterialRequirement[]
+  rfqLines     RFQLine[]
+
+  @@index([projectId, category])
+}
+
+model PurchaseRequisition {
+  id                String    @id @default(cuid())
+  requisitionNumber String    @unique
+  projectId         String
+  requestedBy       String
+  requestedByName   String
+  status            String    @default("draft") // draft | submitted | approved | rejected
+  notes             String?   @db.Text
+  submittedAt       DateTime?
+  decidedAt         DateTime?
+  rejectReason      String?   @db.Text
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  project        Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requester      User                    @relation(fields: [requestedBy], references: [id])
+  lines          MaterialRequirement[]
+  auditLogs      RequisitionAuditEntry[]
+  rfq            RFQ?
+  purchaseOrders PurchaseOrder[]
+
+  @@index([projectId, status])
+}
+
+model MaterialRequirement {
+  id            String  @id @default(cuid())
+  requisitionId String
+  source        String  // predefined | additional
+  aceItemId     String?
+  description   String
+  uom           String
+  quantity      Float
+  brand         String?
+
+  requisition PurchaseRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  aceItem     ACEItem?            @relation(fields: [aceItemId], references: [id], onDelete: SetNull)
+  rfqLines    RFQLine[]
+
+  @@index([requisitionId])
+  @@index([aceItemId])
+}
+
+model RequisitionAuditEntry {
+  id            String   @id @default(cuid())
+  requisitionId String
+  action        String   // created | updated | submitted | approved | rejected
+  message       String   @db.Text
+  actorId       String
+  actorName     String
+  createdAt     DateTime @default(now())
+
+  requisition PurchaseRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  actor       User                @relation(fields: [actorId], references: [id])
+
+  @@index([requisitionId, createdAt])
+}
+
+model RFQ {
+  id             String    @id @default(cuid())
+  rfqNumber      String    @unique
+  requisitionId  String    @unique
+  projectId      String
+  status         String    @default("draft") // draft | finalized
+  taxPercent     Float     @default(18)
+  preparedBy     String
+  preparedByName String
+  finalizedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  requisition    PurchaseRequisition @relation(fields: [requisitionId], references: [id])
+  project        Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  preparer       User                @relation(fields: [preparedBy], references: [id])
+  lines          RFQLine[]
+  purchaseOrders PurchaseOrder[]
+
+  @@index([projectId, status])
+}
+
+model RFQLine {
+  id                    String  @id @default(cuid())
+  rfqId                 String
+  materialRequirementId String
+  description           String
+  uom                   String
+  quantity              Float
+  aceItemId             String?
+  aceRate               Float?
+  selectedVendorId      String?
+
+  rfq                 RFQ                    @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  materialRequirement MaterialRequirement    @relation(fields: [materialRequirementId], references: [id])
+  aceItem             ACEItem?               @relation(fields: [aceItemId], references: [id], onDelete: SetNull)
+  selectedVendor      Vendor?                @relation(fields: [selectedVendorId], references: [id], onDelete: SetNull)
+  quotes              RFQVendorQuote[]
+  poLineItem          PurchaseOrderLineItem?
+
+  @@index([rfqId])
+}
+
+model RFQVendorQuote {
+  id                      String   @id @default(cuid())
+  rfqLineId               String
+  vendorId                String
+  rate                    Float
+  freight                 Float?
+  loadingCharges          Float?
+  otherCharges            Float?
+  quotedAt                DateTime @default(now())
+  attachmentFileName      String?
+  attachmentFileType      String?
+  attachmentFileSizeBytes Int?
+  attachmentStorageKey    String?
+
+  rfqLine RFQLine @relation(fields: [rfqLineId], references: [id], onDelete: Cascade)
+  vendor  Vendor  @relation(fields: [vendorId], references: [id])
+
+  @@unique([rfqLineId, vendorId])
+}
+
+model PurchaseOrder {
+  id                  String    @id @default(cuid())
+  poNumber            String    @unique
+  rfqId               String
+  requisitionId       String
+  projectId           String
+  vendorId            String
+  status              String    @default("draft") // draft | pending_approval_l1 | pending_approval_l2 | approved | rejected | released | issued
+  rejectedAtLevel     Int?      // 1 | 2
+  termsAndConditions  String    @db.Text
+  taxPercent          Float
+  preparedBy          String
+  preparedByName      String
+  submittedAt         DateTime?
+  releasedAt          DateTime?
+  issuedAt            DateTime?
+  emailDispatchStatus String    @default("not_sent") // not_sent | sent | failed
+  emailDispatchedAt   DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  rfq         RFQ                       @relation(fields: [rfqId], references: [id])
+  requisition PurchaseRequisition       @relation(fields: [requisitionId], references: [id])
+  project     Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendor      Vendor                    @relation(fields: [vendorId], references: [id])
+  preparer    User                      @relation(fields: [preparedBy], references: [id])
+  lineItems   PurchaseOrderLineItem[]
+  approvals   PurchaseOrderApproval[]
+  auditLogs   PurchaseOrderAuditEntry[]
+  grns        GRN[]
+  invoices    Invoice[]
+
+  @@unique([rfqId, vendorId])
+  @@index([projectId, status])
+  @@index([vendorId])
+}
+
+model PurchaseOrderLineItem {
+  id              String @id @default(cuid())
+  purchaseOrderId String
+  rfqLineId       String @unique
+  description     String
+  uom             String
+  quantity        Float
+  rate            Float
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  rfqLine       RFQLine       @relation(fields: [rfqLineId], references: [id])
+  grnLineItems  GRNLineItem[]
+
+  @@index([purchaseOrderId])
+}
+
+model PurchaseOrderApproval {
+  id              String   @id @default(cuid())
+  purchaseOrderId String
+  level           Int      // 1 | 2
+  decision        String   // approved | rejected
+  decidedBy       String
+  decidedByName   String
+  comment         String?  @db.Text
+  decidedAt       DateTime @default(now())
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  decider       User          @relation(fields: [decidedBy], references: [id])
+
+  @@index([purchaseOrderId, decidedAt])
+}
+
+model PurchaseOrderAuditEntry {
+  id              String   @id @default(cuid())
+  purchaseOrderId String
+  action          String   // created | updated | submitted | approved_level1 | approved_level2 | rejected | released | issued
+  message         String   @db.Text
+  actorId         String
+  actorName       String
+  createdAt       DateTime @default(now())
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  actor         User          @relation(fields: [actorId], references: [id])
+
+  @@index([purchaseOrderId, createdAt])
+}
+
+// ============================================
+// Stores Management: GRN, Stock, Wastage, MRC, Store MR
+// ============================================
+
+model GRN {
+  id              String   @id @default(cuid())
+  grnNumber       String   @unique
+  purchaseOrderId String
+  projectId       String
+  vendorId        String
+  receivedBy      String
+  receivedByName  String
+  receivedAt      String   // YYYY-MM-DD or ISO date
+  notes           String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vendor        Vendor        @relation(fields: [vendorId], references: [id])
+  receiver      User          @relation(fields: [receivedBy], references: [id])
+  lineItems     GRNLineItem[]
+  gstrRecords   GSTRRecord[]
+
+  @@index([purchaseOrderId])
+  @@index([projectId])
+}
+
+model GRNLineItem {
+  id                        String  @id @default(cuid())
+  grnId                     String
+  purchaseOrderLineItemId   String
+  description               String
+  uom                       String
+  orderedQuantity           Float
+  receivedQuantity          Float
+  rate                      Float
+  brand                     String?
+  warrantyCertificateNumber String?
+  stockMaterial             String? // cement|sand|aggregate|tmt_steel|bricks|tiles|pipes|electrical_cable|paint|sanitary_fixtures|other
+
+  grn                   GRN                   @relation(fields: [grnId], references: [id], onDelete: Cascade)
+  purchaseOrderLineItem PurchaseOrderLineItem @relation(fields: [purchaseOrderLineItemId], references: [id])
+  mrcLineItems          MRCLineItem[]
+
+  @@index([grnId])
+  @@index([purchaseOrderLineItemId])
+}
+
+model StockEntry {
+  id                String   @id @default(cuid())
+  projectId         String
+  material          String   // StockMaterial
+  otherMaterialName String?
+  uom               String
+  date              String   // YYYY-MM-DD
+  openingStock      Float
+  receivedToday     Float
+  consumedToday     Float
+  supplierName      String?
+  remarks           String?  @db.Text
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, material, date])
+}
+
+model WastageEntry {
+  id                String   @id @default(cuid())
+  projectId         String
+  material          String   // StockMaterial
+  otherMaterialName String?
+  uom               String
+  quantity          Float
+  value             Float
+  reason            String?  @db.Text
+  recordedBy        String
+  recordedByName    String
+  recordedAt        String   // YYYY-MM-DD
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  recorder User    @relation(fields: [recordedBy], references: [id])
+
+  @@index([projectId, material])
+}
+
+model MRC {
+  id            String    @id @default(cuid())
+  mrcNumber     String    @unique
+  customerId    String
+  projectId     String?
+  status        String    @default("draft") // draft | issued | accepted | declined
+  notes         String?   @db.Text
+  issuedAt      DateTime?
+  respondedAt   DateTime?
+  declineReason String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  customer  Customer      @relation(fields: [customerId], references: [id])
+  project   Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  lineItems MRCLineItem[]
+
+  @@index([customerId, status])
+  @@index([projectId])
+}
+
+model MRCLineItem {
+  id            String  @id @default(cuid())
+  mrcId         String
+  source        String  // grn | manual
+  grnLineItemId String?
+  description   String
+  uom           String
+  quantity      Float
+  make          String
+  warrantyTerms String?
+
+  mrc         MRC          @relation(fields: [mrcId], references: [id], onDelete: Cascade)
+  grnLineItem GRNLineItem? @relation(fields: [grnLineItemId], references: [id], onDelete: SetNull)
+
+  @@index([mrcId])
+}
+
+model StoreRequisition {
+  id                     String   @id @default(cuid())
+  projectId              String
+  requisitionNumber      String   @unique
+  requestedBy            String
+  requestedByName        String
+  requestDate            String   // YYYY-MM-DD
+  material               String   // StockMaterial
+  otherMaterialName      String?
+  uom                    String
+  requestedQuantity      Float
+  approvedIssuedQuantity Float?
+  status                 String   @default("draft") // draft | submitted | approved | rejected | issued
+  remarks                String?  @db.Text
+  storeRemarks           String?  @db.Text
+  issueDate              String?  // YYYY-MM-DD
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requester User    @relation(fields: [requestedBy], references: [id])
+
+  @@index([projectId, material, status])
+}
+
+// ============================================
+// Project Management: Schedule, DPR, Site Updates
+// ============================================
+
+model ScheduleActivity {
+  id           String   @id @default(cuid())
+  projectId    String
+  activity     String
+  uom          String
+  quantity     Float
+  plannedStart String   // YYYY-MM-DD
+  plannedEnd   String   // YYYY-MM-DD
+  sequence     Int
+  monthlyPlan  Json     @default("[]")
+  notes        String?  @db.Text
   createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  project         Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  progressEntries ScheduleProgressEntry[]
+  dprWorkItems    DPRWorkItemEntry[]
+
+  @@index([projectId, sequence])
+}
+
+model ScheduleProgressEntry {
+  id               String   @id @default(cuid())
+  activityId       String
+  recordedAt       String   // YYYY-MM-DD
+  executedQuantity Float
+  recordedBy       String
+  recordedByName   String
+  remarks          String?  @db.Text
+  sourceType       String?  // dpr
+  sourceKey        String?  @unique
+  createdAt        DateTime @default(now())
+
+  activity ScheduleActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  recorder User             @relation(fields: [recordedBy], references: [id])
+
+  @@index([activityId, recordedAt])
+}
+
+model DPR {
+  id             String   @id @default(cuid())
+  projectId      String
+  dprNumber      String   @unique
+  reportDate     String   // YYYY-MM-DD
+  preparedBy     String
+  preparedByName String
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  project   Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  preparer  User               @relation(fields: [preparedBy], references: [id])
+  manpower  DPRManpowerEntry[]
+  workItems DPRWorkItemEntry[]
+
+  @@index([projectId, reportDate])
+}
+
+model DPRManpowerEntry {
+  id        String   @id @default(cuid())
+  dprId     String
+  category  String   // DPRManpowerCategory
+  skilled   Int      @default(0)
+  unskilled Int      @default(0)
+  agency    String?
+  createdAt DateTime @default(now())
+
+  dpr DPR @relation(fields: [dprId], references: [id], onDelete: Cascade)
+
+  @@index([dprId])
+}
+
+model DPRWorkItemEntry {
+  id                 String   @id @default(cuid())
+  dprId              String
+  workItemMasterId   String
+  otherDescription   String?
+  otherUom           String?
+  location           String?
+  plannedQty         Float
+  todayQty           Float
+  remarks            String?  @db.Text
+  scheduleActivityId String?
+  createdAt          DateTime @default(now())
+
+  dpr              DPR               @relation(fields: [dprId], references: [id], onDelete: Cascade)
+  scheduleActivity ScheduleActivity? @relation(fields: [scheduleActivityId], references: [id], onDelete: SetNull)
+
+  @@index([dprId])
+  @@index([scheduleActivityId])
+}
+
+model SiteUpdate {
+  id                String   @id @default(cuid())
+  projectId         String
+  updateDate        String   // YYYY-MM-DD
+  remarks           String   @db.Text
+  relatedWorkItem   String?
+  postedBy          String
+  postedByName      String
+  visibleToCustomer Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  project Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  poster  User              @relation(fields: [postedBy], references: [id])
+  media   SiteUpdateMedia[]
+
+  @@index([projectId, updateDate, visibleToCustomer])
+}
+
+model SiteUpdateMedia {
+  id            String  @id @default(cuid())
+  siteUpdateId  String
+  type          String  // photo | video
+  fileName      String
+  fileType      String
+  fileSizeBytes Int
+  storageKey    String?
+  caption       String?
+
+  siteUpdate SiteUpdate @relation(fields: [siteUpdateId], references: [id], onDelete: Cascade)
+
+  @@index([siteUpdateId])
+}
+
+// ============================================
+// Finance & BOQ Rates
+// ============================================
+
+model CostEntry {
+  id           String   @id @default(cuid())
+  projectId    String
+  category     String   // ContractCategory
+  budgetAmount Float
+  actualAmount Float
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, category])
+}
+
+model Invoice {
+  id                       String   @id @default(cuid())
+  purchaseOrderId          String
+  vendorId                 String
+  projectId                String
+  invoiceNumber            String
+  invoiceDate              String   // YYYY-MM-DD
+  invoiceAmount            Float
+  invoiceCopyFileName      String?
+  invoiceCopyFileSizeBytes Int?
+  invoiceCopyStorageKey    String?
+  notes                    String?  @db.Text
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  payments      Payment[]
+
+  @@index([purchaseOrderId])
+  @@index([projectId])
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  direction       String   // payment | receipt
+  projectId       String
+  invoiceId       String?
+  vendorId        String?
+  contractId      String?
+  customerId      String?
+  amount          Float
+  paymentDate     String   // YYYY-MM-DD
+  mode            String   // bank_transfer | cheque | cash | upi | other
+  referenceNumber String?
+  idempotencyKey  String?  @unique
+  notes           String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project          Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invoice          Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  vendor           Vendor?           @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  contract         Contract?         @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  bankTransactions BankTransaction[]
+
+  @@index([projectId, direction])
+  @@index([customerId])
+  @@index([invoiceId])
+}
+
+model BankTransaction {
+  id                String   @id @default(cuid())
+  paymentId         String?
+  partyOrVendorCode String
+  paymentAmount     Float
+  invoiceNumber     String
+  accountNumber     String?
+  utrNumber         String?
+  projectId         String
+  yearOfExecution   Int
+  state             String
+  city              String
+  taxAmount         Float
+  tdsDetails        String?
+  gstin             String?
+  taxComponent      String?
+  itcApplicable     Boolean  @default(false)
+  notes             String?  @db.Text
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  project Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([paymentId])
+}
+
+model TaxRecord {
+  id              String   @id @default(cuid())
+  type            String   // tax | statutory_license_fee
+  name            String
+  authority       String
+  projectId       String?
+  amount          Float
+  dueDate         String   // YYYY-MM-DD
+  paidDate        String?  // YYYY-MM-DD
+  referenceNumber String?
+  notes           String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, dueDate])
+}
+
+model FixedAsset {
+  id           String   @id @default(cuid())
+  assetName    String
+  category     String   // equipment | vehicle | furniture | it_computer | tools_machinery | other
+  value        Float
+  purchaseDate String   // YYYY-MM-DD
+  vendorId     String?
+  projectId    String?
+  serialNumber String?
+  status       String   @default("active") // active | disposed
+  disposedAt   String?
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  vendor  Vendor?  @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, status])
+}
+
+model GSTRRecord {
+  id               String   @id @default(cuid())
+  type             String   // purchase | sales
+  period           String   // YYYY-MM
+  projectId        String?
+  grnId            String?
+  vendorId         String?
+  contractId       String?
+  saleDescription  String?
+  customerId       String?
+  gstin            String?
+  taxableValue     Float
+  taxAmount        Float
+  invoiceReference String?
+  notes            String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  project  Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  grn      GRN?      @relation(fields: [grnId], references: [id], onDelete: SetNull)
+  vendor   Vendor?   @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  contract Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([type, period])
+  @@index([projectId])
+}
+
+model BoqRateItem {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  label         String
+  unit          String
+  qtyPerSqft    Float
+  group         String   // structure | finish
+  minQty        Float?
+  discrete      Boolean  @default(false)
+  rateEssential Float
+  rateSmart     Float
+  ratePremium   Float
+  rateSignature Float
+  rationale     String   @db.Text
+  updatedAt     DateTime @updatedAt
+  updatedBy     String?
 }

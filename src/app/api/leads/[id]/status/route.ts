@@ -1,38 +1,23 @@
-import { getApiUser } from "@/lib/api-auth";
-import {
-  success,
-  unauthorized,
-  forbidden,
-  badRequest,
-  serverError,
-  withCors,
-  handleCors,
-} from "@/lib/api-utils";
-import { updateLeadStatus } from "@/lib/services/lead.service";
+import { z } from "zod";
+import { requirePermission } from "@/lib/server/auth";
+import { apiOk, handleRouteError, parseJsonBody } from "@/lib/server/http";
+import { transitionLeadStatus } from "@/lib/services/leads.service";
 
-export async function OPTIONS() {
-  return handleCors();
-}
+const statusSchema = z.object({
+  status: z.enum(["new", "contacted", "qualified", "converted", "lost"]),
+});
 
-// PATCH /api/leads/[id]/status — Admin: update lead status
-export async function PATCH(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const user = await getApiUser(req);
-    if (!user) return withCors(unauthorized());
-    if (user.role !== "admin") return withCors(forbidden());
-
-    const { id } = await params;
-    const body = await req.json();
-    const { status } = body;
-
-    if (!status) return withCors(badRequest("Status is required"));
-
-    const data = await updateLeadStatus(user.role, id, status);
-    return withCors(success(data));
-  } catch (error) {
-    return withCors(serverError((error as Error).message));
+    const ctx = await requirePermission(req, "leads:write");
+    const { id } = await context.params;
+    const { status } = await parseJsonBody(req, statusSchema);
+    const updated = await transitionLeadStatus(id, status, {
+      id: ctx.user.id,
+      name: ctx.user.name,
+    });
+    return apiOk(updated);
+  } catch (err) {
+    return handleRouteError(err);
   }
 }

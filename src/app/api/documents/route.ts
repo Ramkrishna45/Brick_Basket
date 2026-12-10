@@ -1,50 +1,83 @@
-import { getApiUser } from "@/lib/api-auth";
+import { z } from "zod";
 import {
-  success,
-  created,
-  unauthorized,
-  forbidden,
-  badRequest,
-  serverError,
-  withCors,
-  handleCors,
-} from "@/lib/api-utils";
-import {
-  getAllDocuments,
-  uploadDocument,
-} from "@/lib/services/document.service";
+  isCustomerOnly,
+  requirePermission,
+} from "@/lib/server/auth";
+import { apiCreated, apiOk, handleRouteError, parseJsonBody, parsePagination } from "@/lib/server/http";
+import { createDocument, listDocuments } from "@/lib/services/documents.service";
+import type { ContractCategoryType } from "@/types/domain/contract";
+import type { DocumentCategory } from "@/types/domain/document";
 
-export async function OPTIONS() {
-  return handleCors();
-}
+const createDocumentSchema = z.object({
+  title: z.string().trim().min(1, "Document title is required"),
+  category: z.enum([
+    "finalized_drawing",
+    "layout_2d",
+    "layout_3d",
+    "material_test_certificate",
+    "warranty_tax_invoice",
+    "warranted_goods_certificate",
+  ]),
+  contractId: z.string().trim().min(1, "Contract is required"),
+  projectId: z.string().trim().optional(),
+  fileName: z.string().trim().min(1),
+  fileType: z.string().trim().min(1),
+  fileSizeBytes: z.number().int().nonnegative(),
+  storageKey: z.string().trim().optional(),
+  visibleToCustomer: z.boolean().default(true),
+  warrantyItem: z.string().trim().optional(),
+  warrantyExpiresAt: z.string().trim().optional(),
+});
 
-// GET /api/documents — Admin: get all documents with project info
 export async function GET(req: Request) {
   try {
-    const user = await getApiUser(req);
-    if (!user) return withCors(unauthorized());
-    if (user.role !== "admin") return withCors(forbidden());
+    const ctx = await requirePermission(req, "documents:read");
+    const { searchParams } = new URL(req.url);
+    const { page, pageSize, sortBy, sortDir, search } = parsePagination(searchParams);
 
-    const data = await getAllDocuments(user.role);
-    return withCors(success(data));
-  } catch (error) {
-    return withCors(serverError((error as Error).message));
+    const visibleParam = searchParams.get("visibleToCustomer");
+    const visibleToCustomer =
+      visibleParam === "true" ? true : visibleParam === "false" ? false : undefined;
+
+    const scopedCustomerId = isCustomerOnly(ctx) ? (ctx.customerId ?? ctx.user.id) : undefined;
+
+    const result = await listDocuments(
+      {
+        search,
+        category: (searchParams.get("category") as DocumentCategory) || undefined,
+        contractId: searchParams.get("contractId") || undefined,
+        projectId: searchParams.get("projectId") || undefined,
+        city: searchParams.get("city") || undefined,
+        contractCategory: (searchParams.get("contractCategory") as ContractCategoryType) || undefined,
+        visibleToCustomer,
+        warrantyOnly: searchParams.get("warrantyOnly") === "true" ? true : undefined,
+        sortBy: (sortBy as "uploadedAt" | "updatedAt" | "title" | "category") || "uploadedAt",
+        sortDir,
+        page,
+        pageSize,
+      },
+      scopedCustomerId
+    );
+    return apiOk(result);
+  } catch (err) {
+    return handleRouteError(err);
   }
 }
 
-// POST /api/documents — Admin: create a document record
 export async function POST(req: Request) {
   try {
-    const user = await getApiUser(req);
-    if (!user) return withCors(unauthorized());
-    if (user.role !== "admin") return withCors(forbidden());
-
-    const body = await req.json();
-    const data = await uploadDocument(user.role, user.name ?? "Admin", body);
-    return withCors(created(data));
-  } catch (error) {
-    const message = (error as Error).message;
-    if (message === "Invalid data") return withCors(badRequest(message));
-    return withCors(serverError(message));
+    const ctx = await requirePermission(req, "documents:write");
+    const body = await parseJsonBody(req, createDocumentSchema);
+    const created = await createDocument(
+      {
+        ...body,
+        category: body.category as DocumentCategory,
+        visibleToCustomer: body.visibleToCustomer ?? false,
+      },
+      { id: ctx.user.id, name: ctx.user.name }
+    );
+    return apiCreated(created);
+  } catch (err) {
+    return handleRouteError(err);
   }
 }

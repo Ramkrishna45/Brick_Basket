@@ -1,48 +1,71 @@
-import { loginWithCredentials } from "@/lib/services/auth.service";
-import { generateApiToken } from "@/lib/api-auth";
-import { success, badRequest, unauthorized, serverError, withCors, handleCors } from "@/lib/api-utils";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/server/db";
+import {
+  buildCookieOptions,
+  signAuthToken,
+  verifyPassword,
+} from "@/lib/server/auth";
+import { apiError, handleRouteError, parseJsonBody } from "@/lib/server/http";
+import { permissionsForRoles, type Role } from "@/lib/permissions/permissions";
 
-export async function OPTIONS(req: Request) {
-  return handleCors(req);
-}
+const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address"),
+  password: z.string().min(1, "Password is required"),
+});
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { email, password } = body;
+    const { email, password } = await parseJsonBody(req, loginSchema);
+    const normalizedEmail = email.toLowerCase();
 
-    if (!email || !password) {
-      return withCors(badRequest("Missing required fields: email, password"));
-    }
-
-    const user = await loginWithCredentials(email, password);
-
-    const token = generateApiToken({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name ?? undefined,
-      phone: user.phone ?? undefined,
+    const user = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      include: { customerProfile: { select: { id: true } } },
     });
 
-    return withCors(success({
-      token,
+    if (!user || !user.isActive) {
+      return apiError("UNAUTHORIZED", "Invalid email or password.", 401);
+    }
+
+    const isValid = await verifyPassword(password, user.passwordHash);
+    if (!isValid) {
+      return apiError("UNAUTHORIZED", "Invalid email or password.", 401);
+    }
+
+    const roles = (user.roles.length > 0 ? user.roles : ["customer"]) as Role[];
+    const permissions = permissionsForRoles(roles);
+    const { token, expiresAt } = signAuthToken(user.id, user.email);
+
+    const session = {
       user: {
         id: user.id,
-        email: user.email,
         name: user.name,
-        role: user.role,
-        phone: user.phone,
+        email: user.email,
+        roles,
+        permissions,
       },
-    }));
-  } catch (error) {
-    const message = (error as Error).message;
-    if (
-      message === "Invalid email or password." ||
-      message === "This account uses Google login. Please use Google Sign-In."
-    ) {
-      return withCors(unauthorized(message));
-    }
-    return withCors(serverError(message));
+      expiresAt,
+    };
+
+    const includeToken = req.headers.get("x-client-platform") === "mobile";
+
+    const res = NextResponse.json(
+      {
+        ...session,
+        ...(includeToken ? { token } : {}),
+        customerId: user.customerProfile?.id ?? (roles.includes("customer") ? user.id : null),
+      },
+      { status: 200 }
+    );
+
+    res.cookies.set({
+      ...buildCookieOptions(expiresAt),
+      value: token,
+    });
+
+    return res;
+  } catch (err) {
+    return handleRouteError(err);
   }
 }

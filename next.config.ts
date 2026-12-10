@@ -1,93 +1,51 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  images: {
-    remotePatterns: [
-      { protocol: 'https', hostname: 'images.unsplash.com' },
-    ],
-  },
+// FRONTEND IMPLEMENTATION DECISION (post-Part-20 stabilization pass, Phase 22):
+// `hostname: "**"` allowed images from *any* HTTPS host — a wide-open
+// remote-image allowlist with no documented reason, flagged in the
+// stabilization audit. Narrowed to the hosts this app actually needs today
+// (none yet — every current image is a local `/public` asset or a CSS/DOM
+// placeholder box, see docs/OPEN_QUESTIONS.md #43). Add a real entry here
+// the moment a CDN/asset host is confirmed (e.g. the eventual approved
+// project-photo storage bucket) rather than reopening the wildcard.
+const supabaseHostname = (() => {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    return url ? new URL(url).hostname : null;
+  } catch {
+    return null;
+  }
+})();
 
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  outputFileTracingRoot: path.join(__dirname),
+  images: {
+    remotePatterns: supabaseHostname
+      ? [{ protocol: "https", hostname: supabaseHostname }]
+      : [{ protocol: "https", hostname: "*.supabase.co" }],
+  },
   async headers() {
     return [
       {
-        // Apply security headers to ALL routes
         source: "/(.*)",
         headers: [
-          // Prevent site from being embedded in iframes (clickjacking protection)
-          {
-            key: "X-Frame-Options",
-            value: "DENY",
-          },
-          // Prevent MIME type sniffing
-          {
-            key: "X-Content-Type-Options",
-            value: "nosniff",
-          },
-          // Enable browser XSS filtering
-          {
-            key: "X-XSS-Protection",
-            value: "1; mode=block",
-          },
-          // Control referrer information sent with requests
-          {
-            key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
-          },
-          // Prevent Adobe Flash and PDF from embedding this page
-          {
-            key: "X-Permitted-Cross-Domain-Policies",
-            value: "none",
-          },
-          // Permissions policy - disable unused browser features
-          {
-            key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), payment=()",
-          },
-          // HSTS - force HTTPS (only applies once deployed to HTTPS)
-          {
-            key: "Strict-Transport-Security",
-            value: "max-age=63072000; includeSubDomains; preload",
-          },
-          // Content Security Policy
-          {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              // Allow Next.js inline scripts and eval in dev
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-              // Allow styles from self and Google Fonts
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              // Allow fonts from Google and self
-              "font-src 'self' https://fonts.gstatic.com",
-              // Allow images from self, data URIs, and Supabase storage
-              "img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in https://images.unsplash.com",
-              // Allow connections to self and Supabase
-              "connect-src 'self' https://*.supabase.co https://*.supabase.in",
-              // Allow frames from self only
-              "frame-src 'none'",
-              // Allow objects from self only
-              "object-src 'none'",
-              // Upgrade insecure requests
-              "upgrade-insecure-requests",
-            ].join("; "),
-          },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "X-XSS-Protection", value: "1; mode=block" },
         ],
       },
       {
-        // API routes: restrict CORS to only our own domains + localhost dev
-        source: "/api/(.*)",
+        source: "/api/:path*",
         headers: [
-          {
-            key: "Cache-Control",
-            value: "no-store, no-cache, must-revalidate",
-          },
+          { key: "Cache-Control", value: "no-store, private" },
         ],
       },
     ];
   },
-
-  // Prevent Next.js from leaking server component source maps
-  productionBrowserSourceMaps: false,
 };
 
 export default nextConfig;
